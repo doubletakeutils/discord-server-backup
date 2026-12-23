@@ -3,16 +3,17 @@
 
 Build with:  pyinstaller dbk.spec
 Or use:      .\build-gui.ps1  (recommended — handles deps, icon, version)
+
+Built with Python 3.12 — audioop is in the standard library, no external
+binary dependency needed. For Python 3.13+ source builds, install audioop-lts.
 """
 
 a = Analysis(
     ['gui.py'],
     pathex=['.'],
-    binaries=[
-        ('.venv/Lib/site-packages/audioop/_audioop.pyd', 'audioop'),
-    ],
+    binaries=[],
     datas=[('viewer.html', '.'), ('assets', 'assets')],
-    hiddenimports=['backup', 'restore', 'compare', 'audioop'],
+    hiddenimports=['backup', 'restore', 'compare'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
