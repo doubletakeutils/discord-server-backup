@@ -25,3 +25,4 @@ dist/
 
 # Auto-generated PyInstaller spec (use dbk.spec for reproducible builds)
 DiscordServerBackupTool.spec
+*.exe
