@@ -1,0 +1,27 @@
+# Local only: bot token and downloaded server content never belong in git.
+.env
+.env.*
+!.env.example
+
+# Backups are full copies of a server's content (messages, media, member list).
+backups/
+
+# Restore artefacts
+restore-report-*.json
+
+# Compare artefacts
+compare-report-*.html
+compare-report-*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-build/
+
+# PyInstaller output (build-gui.ps1)
+build/
+dist/
+
+# Auto-generated PyInstaller spec (use dbk.spec for reproducible builds)
+DiscordServerBackupTool.spec

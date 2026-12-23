@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discord Server Backup Tool — Offline Viewer</title>
+<style>
+  :root {
+    --bg: #1a1b1e;
+    --panel: #232428;
+    --panel-2: #2b2d31;
+    --line: #3a3d43;
+    --text: #dbdee1;
+    --muted: #949ba4;
+    --accent: #5865f2;
+    --green: #3ba55d;
+    --yellow: #faa61a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+    flex: 0 0 auto;
+  }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; white-space: nowrap; }
+  header .byline { color: var(--muted); font-size: 11px; font-style: italic; white-space: nowrap; }
+  header .grow { flex: 1 1 auto; }
+  header .meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button, label.btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer;
+  }
+  button:hover, label.btn:hover { background: #34363c; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  input[type=search], input[type=text] {
+    background: #1e1f22; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit; width: 220px;
+  }
+  main { flex: 1 1 auto; display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }
+  #content { overflow-y: auto; padding: 0; min-width: 0; }
+  .cat { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 14px 6px 4px; }
+  .chan {
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 4px;
+    color: var(--text); cursor: pointer; text-decoration: none; font-size: 13px;
+  }
+  .chan:hover { background: #35373c; }
+  .chan.active { background: #3f4248; }
+  .chan .icon { color: var(--muted); width: 16px; text-align: center; flex: 0 0 auto; }
+  .chan .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chan .count { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .chan.thread { padding-left: 26px; font-size: 12px; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; margin: 24px; padding: 40px; text-align: center; color: var(--muted); }
+  .drop.hot { border-color: var(--accent); color: var(--text); }
+  .msgs { padding: 12px 18px 40px; }
+  .chan-head {
+    position: sticky; top: 0; background: var(--bg); padding: 10px 18px; margin: 0 -18px 8px;
+    border-bottom: 1px solid var(--line); font-weight: 600; z-index: 2;
+  }
+  .chan-head small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .msg { display: grid; grid-template-columns: 40px 1fr; gap: 10px; padding: 4px 0; }
+  .msg:hover { background: #1f2023; }
+  .avatar {
+    width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; font-size: 13px; font-weight: 600; color: #fff; margin-top: 2px;
+  }
+  .msg .head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .msg .author { font-weight: 600; }
+  .msg .author.bot { color: #7289da; }
+  .msg .time { color: var(--muted); font-size: 11px; }
+  .msg .edited { color: var(--muted); font-size: 10px; font-style: italic; }
+  .body { white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; }
+  .body a { color: #00a8fc; }
+  .body img.emoji { width: 20px; height: 20px; vertical-align: -4px; }
+  .reply { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .atts { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .atts img, .atts video { max-width: min(420px, 100%); border-radius: 6px; display: block; }
+  .file-chip {
+    display: inline-flex; gap: 8px; align-items: center; background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: var(--text);
+    text-decoration: none; font-size: 12px; max-width: 100%;
+  }
+  .embeds { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .embed { border-left: 4px solid var(--accent); background: var(--panel); padding: 8px 12px; border-radius: 4px; max-width: 560px; }
+  .embed .t { font-weight: 600; margin-bottom: 2px; }
+  .embed .d { color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+  .tags { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip {
+    background: #2b2d31; border: 1px solid var(--line); border-radius: 10px;
+    padding: 1px 8px; font-size: 12px; display: inline-flex; gap: 4px; align-items: center;
+  }
+  .chip img { width: 14px; height: 14px; }
+  .pinned { color: var(--yellow); font-size: 10px; }
+  .note { color: var(--yellow); font-size: 12px; }
+  .warn { background: #3a2f1a; border: 1px solid var(--yellow); color: #ffd479; padding: 8px 12px; border-radius: 6px; margin: 12px 18px; font-size: 12px; }
+  .results { padding: 12px 18px; }
+  .result { padding: 8px 10px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .result:hover { background: var(--panel); border-color: var(--line); }
+  .result .where { color: var(--muted); font-size: 11px; }
+  .snippet { color: var(--text); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  .searchbar { display: flex; gap: 8px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+  .status { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Discord Server Backup Tool</h1>
+  <label class="btn">Open backup folder<input id="picker" type="file" webkitdirectory directory multiple hidden></label>
+  <span class="grow"></span>
+  <span id="meta" class="meta">no backup loaded</span>
+</header>
+
+<main>
+  <aside id="sidebar">
+    <div class="empty">Open a backup folder<br>to read it offline.</div>
+  </aside>
+  <section id="content">
+    <div class="drop" id="drop">
+      Drop a backup folder here, or use <strong>Open backup folder</strong>.
+      Everything stays local — no uploads, no network calls.
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var state = {
+    root: "",
+    files: new Map(),      // backup-relative path -> File
+    manifest: null,
+    guild: null,
+    channels: [],
+    threads: [],
+    members: new Map(),
+    emojis: new Map(),
+    messages: new Map(),   // channel id -> array
+    current: null,         // channel id
+    limit: 150,
+    blobs: new Map(),      // path -> objectURL
+    indexing: false
+  };
+
+  var sidebar = document.getElementById("sidebar");
+  var content = document.getElementById("content");
+  var meta = document.getElementById("meta");
+  var picker = document.getElementById("picker");
+  var drop = document.getElementById("drop");
+
+  // ---------------------------------------------------------------- utils
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function escapeHtml(text) {
+    return String(text === undefined || text === null ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function humanBytes(n) {
+    n = Number(n || 0);
+    var units = ["B", "KB", "MB", "GB", "TB"], i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (i === 0 ? n : n.toFixed(1)) + " " + units[i];
+  }
+
+  function shortTime(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString();
+  }
+
+  function hashColor(seed) {
+    var h = 0;
+    String(seed || "").split("").forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) % 360; });
+    return "hsl(" + h + ",55%,45%)";
+  }
+
+  function initials(name) {
+    var s = String(name || "?").trim();
+    return (s.slice(0, 2) || "?").toUpperCase();
+  }
+
+  function blobUrl(path) {
+    if (!path) return null;
+    if (state.blobs.has(path)) return state.blobs.get(path);
+    var file = state.files.get(path);
+    if (!file) return null;
+    var url = URL.createObjectURL(file);
+    state.blobs.set(path, url);
+    return url;
+  }
+
+  function readText(path) {
+    var file = state.files.get(path);
+    if (!file) return Promise.resolve(null);
+    return file.text();
+  }
+
+  function readJson(path) {
+    return readText(path).then(function (text) {
+      if (text === null) return null;
+      try { return JSON.parse(text); } catch (err) { console.warn("bad json", path, err); return null; }
+    });
+  }
+
+  // ------------------------------------------------------------- loading
+  function relativePath(raw) {
+    var clean = String(raw || "").replace(/\\/g, "/");
+    var slash = clean.indexOf("/");
+    return slash >= 0 ? clean.slice(slash + 1) : clean;
+  }
+
+  function addFiles(entries) {
+    // entries: [{path: "folder/a/b.json", file: File}]
+    state.files.clear();
+    state.blobs.clear();
+    entries.forEach(function (entry) {
+      var rel = String(entry.path).replace(/\\/g, "/");
+      var cut = rel.indexOf("/");
+      state.files.set(cut >= 0 ? rel.slice(cut + 1) : rel, entry.file);
+    });
+  }
+
+  function findBackupRoots() {
+    var roots = [];
+    state.files.forEach(function (_file, path) {
+      if (path === "manifest.json") roots.push("");
+      else if (/^[^/]+\/manifest\.json$/.test(path)) roots.push(path.slice(0, path.indexOf("/")));
+    });
+    return roots;
+  }
+
+  function reroot(prefix) {
+    if (!prefix) return;
+    var map = new Map();
+    state.files.forEach(function (file, path) {
+      if (path === prefix + "/manifest.json" || path.indexOf(prefix + "/") === 0) {
+        map.set(path.slice(prefix.length + 1), file);
+      }
+    });
+    state.files = map;
+    state.blobs.clear();
+  }
+
+  function loadFromInput(fileList) {
+    var entries = [];
+    for (var i = 0; i < fileList.length; i++) {
+      entries.push({ path: fileList[i].webkitRelativePath || fileList[i].name, file: fileList[i] });
+    }
+    if (!entries.length) return;
+    addFiles(entries);
+    var roots = findBackupRoots();
+    if (!roots.length) {
+      meta.textContent = "no manifest.json found - pick the folder the backup folder is in";
+      return;
+    }
+    if (!state.files.has("manifest.json") && roots.length === 1) reroot(roots[0]);
+    else if (!state.files.has("manifest.json")) reroot(roots.sort().pop());
+    boot();
+  }
+
+  function walkEntry(entry, prefix, out) {
+    return new Promise(function (resolve) {
+      if (entry.isFile) {
+        entry.file(function (file) {
+          out.push({ path: prefix + entry.name, file: file });
+          resolve();
+        }, function () { resolve(); });
+        return;
+      }
+      if (!entry.isDirectory) return resolve();
+      var reader = entry.createReader();
+      var all = [];
+      function next() {
+        reader.readEntries(function (batch) {
+          if (!batch.length) {
+            Promise.all(all.map(function (child) {
+              return walkEntry(child, prefix + entry.name + "/", out);
+            })).then(resolve);
+            return;
+          }
+          all = all.concat(Array.prototype.slice.call(batch));
+          next();
+        }, function () { resolve(); });
+      }
+      next();
+    });
+  }
+
+  function boot() {
+    Promise.all([
+      readJson("manifest.json"), readJson("guild.json"), readJson("channels.json"),
+      readJson("threads.json"), readJson("members.json"), readJson("emojis.json")
+    ]).then(function (docs) {
+      state.manifest = docs[0] || {};
+      state.guild = docs[1] || {};
+      state.channels = (docs[2] && docs[2].channels) || [];
+      state.threads = (docs[3] && docs[3].threads) || [];
+      state.members = new Map(((docs[4] && docs[4].members) || []).map(function (m) { return [String(m.id), m]; }));
+      state.emojis = new Map(((docs[5] && docs[5].emojis) || []).map(function (e) { return [String(e.id), e]; }));
+
+      var name = state.manifest.guild_name || (state.guild && state.guild.name) || "backup";
+      var counts = state.manifest.counts || {};
+      document.title = name + " — Discord Server Backup Tool ()";
+      meta.textContent = name + " · " + (counts.channels || state.channels.length) + " channels · " +
+        (counts.messages || 0) + " messages · " + humanBytes(counts.media_bytes || 0) +
+        (state.manifest.state && state.manifest.state !== "complete" ? " · PARTIAL" : "");
+
+      buildSidebar();
+      var first = state.channels.filter(function (c) { return isTextLike(c); })[0];
+      if (first) openChannel(String(first.id));
+      else content.innerHTML = '<div class="empty">This backup has no readable text channels.</div>';
+    });
+  }
+
+  // ------------------------------------------------------------- sidebar
+  function isTextLike(channel) {
+    var kind = String(channel.type || "");
+    return kind === "text" || kind === "news" || kind === "forum" || kind === "media";
+  }
+
+  function icon(kind) {
+    if (kind === "voice") return "♪";
+    if (kind === "stage") return "◎";
+    if (kind === "forum") return "▤";
+    if (kind === "news") return "📣";
+    if (kind === "category") return "▾";
+    return "#";
+  }
+
+  function buildSidebar() {
+    sidebar.textContent = "";
+    var categories = state.channels.filter(function (c) { return String(c.type) === "category"; })
+      .sort(function (a, b) { return (a.position || 0) - (b.position || 0); });
+    var loose = state.channels.filter(function (c) { return String(c.type) !== "category"; });
+
+    var groups = new Map();
+    groups.set(null, []);
+    categories.forEach(function (cat) { groups.set(String(cat.id), []); });
+    loose.forEach(function (chan) {
+      var key = chan.category_id ? String(chan.category_id) : null;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(chan);
+    });
+
+    function pushChannels(parent, list) {
+      list.sort(function (a, b) {
+        var order = { text: 0, news: 0, forum: 1, media: 1, voice: 2, stage: 3 };
+        var d = (order[a.type] === undefined ? 9 : order[a.type]) - (order[b.type] === undefined ? 9 : order[b.type]);
+        return d !== 0 ? d : (a.position || 0) - (b.position || 0);
+      });
+      list.forEach(function (chan) { parent.appendChild(channelRow(chan)); });
+    }
+
+    var looseList = groups.get(null);
+    if (looseList.length) {
+      var head = el("div", "cat", state.manifest.guild_name || "no category");
+      sidebar.appendChild(head);
+      var box = el("div");
+      sidebar.appendChild(box);
+      pushChannels(box, looseList);
+    }
+
+    categories.forEach(function (cat) {
+      var list = groups.get(String(cat.id)) || [];
+      sidebar.appendChild(el("div", "cat", cat.name || "(category)"));
+      var box = el("div");
+      sidebar.appendChild(box);
+      pushChannels(box, list);
+      var kids = state.threads.filter(function (t) { return String(t.parent_channel_id) === String(cat.id); });
+      if (kids.length) kids.forEach(function (t) { box.appendChild(threadRow(t)); });
+    });
+
+    // threads whose parent was deleted or filtered out
+    var orphan = state.threads.filter(function (t) {
+      return !state.channels.some(function (c) { return String(c.id) === String(t.parent_channel_id); });
+    });
+    if (orphan.length) {
+      sidebar.appendChild(el("div", "cat", "orphaned threads"));
+      orphan.forEach(function (t) { sidebar.appendChild(threadRow(t)); });
+    }
+  }
+
+  function channelRow(chan) {
+    var row = el("a", "chan");
+    row.dataset.id = String(chan.id);
+    row.appendChild(el("span", "icon", icon(String(chan.type))));
+    row.appendChild(el("span", "name", chan.name || chan.id));
+    if (chan.message_count) row.appendChild(el("span", "count", String(chan.message_count)));
+    if (!isTextLike(chan)) {
+      row.title = "No message history for this channel type";
+      row.style.opacity = ".6";
+    }
+    row.addEventListener("click", function (event) {
+      event.preventDefault();
+      if (isTextLike(chan)) openChannel(String(chan.id));
+    });
+    return row;
+  }
+
+  function threadRow(thread) {
+    var row = el("a", "chan thread");
+    row.dataset.id = String(thread.id);
+    row.appendChild(el("span", "icon", "🧵"));
+    row.appendChild(el("span", "name", thread.name || thread.id));
+    row.addEventListener("click", function (event) {
+      event.preventDefault();
+      openChannel(String(thread.id));
+    });
+    return row;
+  }
+
+  function markActive(id) {
+    Array.prototype.forEach.call(sidebar.querySelectorAll(".chan"), function (node) {
+      node.classList.toggle("active", node.dataset.id === id);
+    });
+  }
+
+  // ------------------------------------------------------------- messages
+  function channelInfo(id) {
+    var found = null;
+    state.channels.forEach(function (c) { if (String(c.id) === id) found = c; });
+    if (found) return { name: found.name, isThread: false, raw: found };
+    state.threads.forEach(function (t) {
+      if (String(t.id) === id) {
+        found = { name: (t.parent_channel_name ? t.parent_channel_name + " › " : "") + t.name, isThread: true, raw: t };
+      }
+    });
+    return found || { name: id, isThread: false, raw: {} };
+  }
+
+  function loadMessages(id) {
+    if (state.messages.has(id)) return Promise.resolve(state.messages.get(id));
+    return readJson("messages/" + id + ".json").then(function (doc) {
+      if (doc && doc.messages) {
+        state.messages.set(id, doc.messages);
+        return doc.messages;
+      }
+      return readText("raw/" + id + ".jsonl").then(function (text) {
+        if (!text) { state.messages.set(id, []); return []; }
+        var seen = new Map();
+        text.split("\n").forEach(function (line) {
+          line = line.trim();
+          if (!line) return;
+          try {
+            var row = JSON.parse(line);
+            if (row && row.id) seen.set(String(row.id), row);
+          } catch (err) { /* skip corrupt journal line */ }
+        });
+        var rows = Array.from(seen.values()).sort(function (a, b) {
+          return Number(a.id) - Number(b.id);
+        });
+        state.messages.set(id, rows);
+        return rows;
+      });
+    });
+  }
+
+  function openChannel(id) {
+    state.current = id;
+    state.limit = 150;
+    markActive(id);
+    var info = channelInfo(id);
+    content.textContent = "";
+
+    var bar = el("div", "searchbar");
+    var searchInput = document.createElement("input");
+    searchInput.type = "search";
+    searchInput.placeholder = "Filter in this channel";
+    var countLabel = el("span", "status", "loading…");
+    bar.appendChild(searchInput);
+    bar.appendChild(countLabel);
+    content.appendChild(bar);
+
+    var body = el("div", "msgs");
+    content.appendChild(body);
+
+    loadMessages(id).then(function (rows) {
+      countLabel.textContent = rows.length + " message(s)";
+      function render(filter) {
+        body.textContent = "";
+        var visible = rows;
+        if (filter) {
+          var needle = filter.toLowerCase();
+          visible = rows.filter(function (m) {
+            return String(m.content || "").toLowerCase().indexOf(needle) >= 0 ||
+              String((m.author && (m.author.display_name || m.author.username)) || "").toLowerCase().indexOf(needle) >= 0;
+          });
+        }
+        var head = el("div", "chan-head", info.name);
+        head.appendChild(el("small", null, visible.length + " shown"));
+        body.appendChild(head);
+
+        var slice = visible.slice(Math.max(0, visible.length - state.limit));
+        if (visible.length > slice.length) {
+          var more = el("button", null, "Show " + Math.min(200, visible.length - slice.length) + " earlier message(s)");
+          more.addEventListener("click", function () { state.limit += 200; render(searchInput.value.trim()); });
+          body.appendChild(more);
+        }
+        slice.forEach(function (msg) { body.appendChild(renderMessage(msg)); });
+        if (!slice.length) body.appendChild(el("div", "empty", "No messages match."));
+      }
+      render("");
+      searchInput.addEventListener("input", function () { state.limit = 150; render(searchInput.value.trim()); });
+      content.scrollTop = content.scrollHeight;
+    });
+  }
+
+  function renderContent(text) {
+    if (!text) return "";
+    var out = "";
+    var re = /<a?:([A-Za-z0-9_~]{2,32}):(\d{1,25})>/g;
+    var last = 0, match;
+    while ((match = re.exec(text)) !== null) {
+      out += linkify(escapeHtml(text.slice(last, match.index)));
+      var url = blobUrl("media/emojis/" + match[2] + ".png");
+      if (!url) url = blobUrl("media/emojis/" + match[2] + ".gif");
+      out += url
+        ? '<img class="emoji" alt=":' + escapeHtml(match[1]) + ':" src="' + url + '">'
+        : ":" + escapeHtml(match[1]) + ":";
+      last = match.index + match[0].length;
+    }
+    out += linkify(escapeHtml(text.slice(last)));
+    return out;
+  }
+
+  function linkify(escaped) {
+    return escaped.replace(/(https?:\/\/[^\s<]+)/g, function (url) {
+      return '<a href="' + url + '" target="_blank" rel="noreferrer noopener">' + url + "</a>";
+    });
+  }
+
+  function renderMessage(msg) {
+    var author = msg.author || {};
+    var row = el("div", "msg");
+
+    var avatar = el("div", "avatar", initials(author.display_name || author.username));
+    avatar.style.background = hashColor(author.id || author.username);
+    row.appendChild(avatar);
+
+    var main = el("div");
+    var head = el("div", "head");
+    var name = author.display_name || author.global_name || author.username || "unknown";
+    var nameNode = el("span", "author" + (author.bot ? " bot" : ""), name + (author.bot ? " BOT" : ""));
+    head.appendChild(nameNode);
+    head.appendChild(el("span", "time", shortTime(msg.timestamp)));
+    if (msg.edited_timestamp) head.appendChild(el("span", "edited", "(edited)"));
+    if (msg.pinned) head.appendChild(el("span", "pinned", "PINNED"));
+    main.appendChild(head);
+
+    if (msg.reference && msg.reference.message_id) {
+      main.appendChild(el("div", "reply", "↳ reply to message " + msg.reference.message_id));
+    }
+
+    if (msg.content) {
+      var body = el("div", "body");
+      body.innerHTML = renderContent(msg.content);
+      main.appendChild(body);
+    }
+
+    if (msg.attachments && msg.attachments.length) {
+      var atts = el("div", "atts");
+      msg.attachments.forEach(function (att) {
+        var url = att.local_path ? blobUrl(att.local_path) : null;
+        var type = String(att.content_type || "");
+        if (url && type.indexOf("image/") === 0) {
+          var img = document.createElement("img");
+          img.loading = "lazy";
+          img.src = url;
+          img.alt = att.filename || "attachment";
+          atts.appendChild(img);
+          return;
+        }
+        if (url && type.indexOf("video/") === 0) {
+          var video = document.createElement("video");
+          video.controls = true;
+          video.src = url;
+          atts.appendChild(video);
+          return;
+        }
+        if (url) {
+          var link = el("a", "file-chip");
+          link.href = url;
+          link.download = att.filename || "file";
+          link.appendChild(el("span", null, att.filename || "file"));
+          link.appendChild(el("span", "status", humanBytes(att.size)));
+          atts.appendChild(link);
+          return;
+        }
+        var missing = el("span", "file-chip", (att.filename || "attachment") + " — not in backup");
+        missing.style.opacity = ".6";
+        atts.appendChild(missing);
+      });
+      main.appendChild(atts);
+    }
+
+    if (msg.embeds && msg.embeds.length) {
+      var embeds = el("div", "embeds");
+      msg.embeds.forEach(function (embed) {
+        var card = el("div", "embed");
+        if (embed.title) card.appendChild(el("div", "t", embed.title));
+        if (embed.description) card.appendChild(el("div", "d", embed.description));
+        if (embed.url) {
+          var a = el("a", "status", embed.url);
+          a.href = embed.url;
+          a.target = "_blank";
+          a.rel = "noreferrer noopener";
+          card.appendChild(a);
+        }
+        embeds.appendChild(card);
+      });
+      main.appendChild(embeds);
+    }
+
+    if (msg.reactions && msg.reactions.length) {
+      var tags = el("div", "tags");
+      msg.reactions.forEach(function (reaction) {
+        var chip = el("span", "chip");
+        var emoji = reaction.emoji || {};
+        var url = emoji.id ? (blobUrl("media/emojis/" + emoji.id + ".png") || blobUrl("media/emojis/" + emoji.id + ".gif")) : null;
+        if (url) {
+          var img = document.createElement("img");
+          img.src = url;
+          img.alt = emoji.name || "emoji";
+          chip.appendChild(img);
+        } else {
+          chip.appendChild(el("span", null, emoji.name || "?"));
+        }
+        chip.appendChild(el("span", null, String(reaction.count || 0)));
+        tags.appendChild(chip);
+      });
+      main.appendChild(tags);
+    }
+
+    row.appendChild(main);
+    return row;
+  }
+
+  // --------------------------------------------------------------- search
+  function globalSearch(needle) {
+    if (state.indexing) return;
+    var term = needle.trim().toLowerCase();
+    content.textContent = "";
+    var bar = el("div", "searchbar");
+    var input = document.createElement("input");
+    input.type = "search";
+    input.value = needle;
+    input.placeholder = "Search every channel";
+    bar.appendChild(input);
+    var status = el("span", "status", "");
+    bar.appendChild(status);
+    content.appendChild(bar);
+    var results = el("div", "results");
+    content.appendChild(results);
+
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") globalSearch(input.value);
+    });
+    if (!term) { status.textContent = "type something and press Enter"; return; }
+
+    state.indexing = true;
+    status.textContent = "searching…";
+    var ids = [];
+    state.files.forEach(function (_file, path) {
+      var m = /^messages\/(\d+)\.json$/.exec(path);
+      if (m) ids.push(m[1]);
+    });
+
+    var hits = 0;
+    var index = 0;
+    function step() {
+      if (index >= ids.length || hits >= 300) {
+        state.indexing = false;
+        status.textContent = hits >= 300 ? "first 300 matches" : hits + " match(es) in " + ids.length + " channel(s)";
+        return;
+      }
+      var id = ids[index++];
+      status.textContent = "searching… " + index + "/" + ids.length;
+      loadMessages(id).then(function (rows) {
+        rows.forEach(function (msg) {
+          if (hits >= 300) return;
+          var haystack = (msg.content || "") + " " + ((msg.attachments || []).map(function (a) { return a.filename; }).join(" "));
+          if (haystack.toLowerCase().indexOf(term) < 0) return;
+          hits++;
+          var info = channelInfo(id);
+          var card = el("div", "result");
+          card.appendChild(el("div", "where", info.name + " · " + shortTime(msg.timestamp) + " · " +
+            ((msg.author && (msg.author.display_name || msg.author.username)) || "?")));
+          card.appendChild(el("div", "snippet", String(msg.content || "(attachment)").slice(0, 220)));
+          card.addEventListener("click", function () {
+            openChannel(id);
+          });
+          results.appendChild(card);
+        });
+        setTimeout(step, 0);
+      });
+    }
+    step();
+  }
+
+  // --------------------------------------------------------------- wiring
+  picker.addEventListener("change", function (event) {
+    loadFromInput(event.target.files);
+  });
+
+  ["dragenter", "dragover"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      event.preventDefault();
+      if (drop) drop.classList.add("hot");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      event.preventDefault();
+      if (drop) drop.classList.remove("hot");
+    });
+  });
+  document.addEventListener("drop", function (event) {
+    event.preventDefault();
+    var items = event.dataTransfer && event.dataTransfer.items;
+    if (!items || !items.length) return;
+    var pending = [];
+    for (var i = 0; i < items.length; i++) {
+      var entry = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
+      if (!entry) continue;
+      pending.push((function (ent) {
+        var out = [];
+        return walkEntry(ent, "", out).then(function () { return out; });
+      })(entry));
+    }
+    if (!pending.length) return;
+    meta.textContent = "reading folder…";
+    Promise.all(pending).then(function (groups) {
+      var entries = [];
+      groups.forEach(function (group) { group.forEach(function (item) { entries.push(item); }); });
+      if (!entries.length) { meta.textContent = "nothing readable in that drop"; return; }
+      addFiles(entries);
+      var roots = findBackupRoots();
+      if (!roots.length) { meta.textContent = "no manifest.json found in that folder"; return; }
+      if (!state.files.has("manifest.json")) reroot(roots.sort().pop());
+      boot();
+    });
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "/" && event.target === document.body) {
+      event.preventDefault();
+      globalSearch("");
+      var input = content.querySelector("input[type=search]");
+      if (input) input.focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# dbk - Discord server download & restore
+# discord.py already depends on aiohttp; pinning both keeps the CDN downloader
+# behaviour predictable across machines.
+discord.py>=2.4,<3
+aiohttp>=3.9,<4

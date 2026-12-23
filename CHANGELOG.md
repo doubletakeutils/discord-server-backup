@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.0] - 2026-XX-XX
+
+### Added
+- Compare feature with 4 modes:
+  - Mode A: Diff two backup folders (offline)
+  - Mode B: Verify a restore against live target server
+  - Mode C: Backup vs. live server (drift detection)
+  - Mode D: Compare two live servers side-by-side
+- Compare tab in GUI with mode selector and source pickers
+- HTML, JSON, and text report formats for comparisons
+- Consent verification gate (`--i-have-consent` CLI flag)
+- DISCLAIMER.md with Discord ToS warnings
+- MIT LICENSE file
+- CODE_OF_CONDUCT.md (Contributor Covenant v2.1)
+- CONTRIBUTING.md with development setup
+- SECURITY.md with vulnerability reporting policy
+- RELEASE_PLAN.md with open source readiness roadmap
+
+### Changed
+- White-label rebranding: removed personal attribution from all files
+- Version bumped to 1.1.0
+- Updated .gitignore for compare report artifacts
+- Fixed hardcoded build path in spec file
+
+### Security
+- Added consent gate for full backups containing user data
+- Added prominent ToS disclaimer
+- Generic User-Agent string (no personal GitHub reference)
+
+## [1.0.0] - 2025-12-15
+
+### Added
+- Initial release
+- Backup: download entire Discord server (roles, channels, messages, members, media)
+- Restore: rebuild server from backup (structure-only or full with message replay)
+- GUI: Windows Tkinter app with 4 tabs (Backup, Restore, Saved backups, Settings)
+- CLI: backup.py and restore.py for scripting
+- Offline viewer: viewer.html for browsing backups
+- Resume support: checkpoints every 50 messages
+- DPAPI token encryption for Windows
+- Six color themes (dark + 5 neon)
+- PyInstaller build script for standalone exe
