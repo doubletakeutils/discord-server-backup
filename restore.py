@@ -60,6 +60,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip",
         help="comma list of phases to skip: " + ", ".join(RESTORE_SECTIONS),
     )
+    parser.add_argument(
+        "--only-channels",
+        help="comma list of channel names to restore (default: all)",
+    )
+    parser.add_argument(
+        "--only-roles",
+        help="comma list of role names to restore (default: all)",
+    )
     parser.add_argument("--wipe", action="store_true", help="delete existing channels and roles first")
     parser.add_argument(
         "--confirm-wipe",
@@ -100,6 +108,13 @@ def parse_skip(raw: str | None) -> list[str]:
     return values
 
 
+def _parse_name_list(raw: str | None) -> list[str] | None:
+    """Parse a comma-separated list of names for selective restore."""
+    if not raw:
+        return None
+    return [v.strip() for v in raw.split(",") if v.strip()]
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     log = setup_logging(verbose=args.verbose)
@@ -109,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
         token = resolve_token(args.token)
         args.target_guild_id = resolve_guild_id(args.target_guild_id, "TARGET_GUILD_ID")
         args.skip = parse_skip(args.skip)
+        args.only_channels = _parse_name_list(args.only_channels)
+        args.only_roles = _parse_name_list(args.only_roles)
     except ConfigError as exc:
         log.error("%s", exc)
         return 2

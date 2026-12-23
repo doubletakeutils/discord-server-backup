@@ -134,6 +134,8 @@ $pyArgs = @(
     "--hidden-import", "backup",
     "--hidden-import", "restore",
     "--hidden-import", "compare",
+    "--hidden-import", "wipe",
+    "--hidden-import", "verify",
     "--exclude-module", "pytest",
     "gui.py"
 )
