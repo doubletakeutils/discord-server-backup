@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-XX-XX
+
+### Added
+- **Server wipe** (`wipe.py` + Wipe tab): selectively delete server content
+  - Modes: content (messages only), channels (+ channels), full (everything), custom
+  - Dry-run mode shows plan before deleting
+  - Safety: never deletes @everyone, bot role, managed roles, roles above bot
+  - Typed server name confirmation required
+  - Consent gate (same as backup)
+- **Backup verification** (`verify.py`): SHA-256 checksums for backup integrity
+  - `verify.py --backup <folder>` to check
+  - `verify.py --generate` to create checksums manifest
+  - Detects missing, corrupted, and extra files
+
+### Changed
+- Version bumped to 1.2.0
+
 ## [1.1.0] - 2026-XX-XX
 
 ### Added
