@@ -1,5 +1,8 @@
 # dbk - Discord server download & restore
 # discord.py already depends on aiohttp; pinning both keeps the CDN downloader
 # behaviour predictable across machines.
+# audioop-lts replaces the _audioop module removed in Python 3.13 (PEP 594).
+# discord.py voice support imports it at startup.
 discord.py>=2.4,<3
 aiohttp>=3.9,<4
+audioop-lts>=0.2; python_version>="3.13"
