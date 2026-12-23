@@ -8,9 +8,11 @@ Or use:      .\build-gui.ps1  (recommended — handles deps, icon, version)
 a = Analysis(
     ['gui.py'],
     pathex=['.'],
-    binaries=[],
+    binaries=[
+        ('.venv/Lib/site-packages/audioop/_audioop.pyd', 'audioop'),
+    ],
     datas=[('viewer.html', '.'), ('assets', 'assets')],
-    hiddenimports=['backup', 'restore', 'compare', 'audioop-lts'],
+    hiddenimports=['backup', 'restore', 'compare', 'audioop'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
