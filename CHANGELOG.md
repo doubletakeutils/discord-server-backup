@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-XX-XX
+
+### Added
+- **Backup encryption** (`encrypt.py` + `dbk/crypto.py`): AES-256-GCM encryption at rest
+  - PBKDF2-HMAC-SHA256 key derivation (600k iterations)
+  - `encrypt.py --backup <folder> --encrypt` to encrypt
+  - `encrypt.py --backup <folder> --decrypt` to decrypt
+  - `encrypt.py --backup <folder> --change-passphrase` to re-key
+  - Encrypted files get `.enc` extension; `.encrypted` marker file created
+  - Streaming chunked encryption for large files
+- **Scheduled backups** (`schedule.py` + `dbk/scheduler.py`): Windows Task Scheduler integration
+  - `schedule.py --create --guild-id 123 --daily --time 03:00`
+  - Schedules: MINUTE, HOURLY, DAILY, WEEKLY, MONTHLY, ONCE
+  - `schedule.py --list` to show all scheduled backups
+  - `schedule.py --run-now --guild-id 123` to trigger immediately
+  - `schedule.py --delete --guild-id 123` to remove
+  - Tasks run only when logged in (no password stored)
+- **Wipe tab in GUI**: full graphical interface for server wipe
+  - Mode selector (content/channels/full/custom)
+  - Custom mode checkboxes for granular control
+  - Dry-run toggle, configurable delay
+  - Typed server name confirmation dialog
+  - Progress bar with per-phase updates
+- **Verify tab in GUI**: graphical backup integrity checking
+  - Browse for backup folder
+  - One-click verify or generate checksums
+  - Result dialog with pass/fail summary
+
+### Changed
+- Version bumped to 1.3.0
+- GUI now has 7 tabs: Back up, Restore, Saved backups, Compare, Wipe, Verify, Settings
+- `jobs.py` gained `start_wipe()` and `start_verify()` job runners
+- `requirements.txt` added `cryptography>=42.0.0`
+
 ## [1.2.0] - 2026-XX-XX
 
 ### Added

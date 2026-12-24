@@ -43,15 +43,18 @@ if str(_TOOL_DIR) not in sys.path:
 try:
     import backup as backup_cli  # noqa: E402  (path set up above)
     import restore as restore_cli  # noqa: E402
+    import wipe as wipe_cli  # noqa: E402
+    import verify as verify_cli  # noqa: E402
 except ModuleNotFoundError as exc:  # pragma: no cover - packaging guard
     raise ImportError(
-        "backup.py and restore.py must be importable next to the dbk package; "
-        "the frozen build needs --hidden-import backup --hidden-import restore"
+        "backup.py, restore.py, wipe.py and verify.py must be importable next to the dbk package; "
+        "the frozen build needs --hidden-import for each"
     ) from exc
 
 # Parsing an empty argv can only ever yield defaults, so this is drift-free.
 _BASE_BACKUP = backup_cli.build_parser().parse_args([])
 _BASE_RESTORE = restore_cli.build_parser().parse_args([])
+_BASE_WIPE = wipe_cli.build_parser().parse_args([])
 
 
 class JobError(RuntimeError):
@@ -70,6 +73,13 @@ def build_backup_args(**overrides: Any) -> argparse.Namespace:
 
 def build_restore_args(**overrides: Any) -> argparse.Namespace:
     args = argparse.Namespace(**vars(_BASE_RESTORE))
+    for key, value in overrides.items():
+        setattr(args, key, value)
+    return args
+
+
+def build_wipe_args(**overrides: Any) -> argparse.Namespace:
+    args = argparse.Namespace(**vars(_BASE_WIPE))
     for key, value in overrides.items():
         setattr(args, key, value)
     return args
@@ -292,6 +302,46 @@ class JobRunner:
             )
 
         self._start(factory, token, label)
+
+    def start_wipe(
+        self,
+        args: argparse.Namespace,
+        token: str,
+        confirm: Optional[Callable[[str], bool]] = None,
+    ) -> None:
+        """Run a server wipe. Requires a live Discord connection."""
+        from .wipe_core import WipeRunner
+
+        args.on_event = self._emit
+        label = f"Wipe of guild {getattr(args, 'guild_id', '?')} (mode: {getattr(args, 'mode', '?')})"
+
+        def factory(client: Any) -> Any:
+            runner = WipeRunner(
+                client,
+                int(args.guild_id),
+                mode=getattr(args, "mode", "content"),
+                custom_deletes=getattr(args, "custom_deletes", None),
+                dry_run=getattr(args, "dry_run", False),
+                page_delay=getattr(args, "page_delay", 0.5),
+                confirm_fn=confirm,
+                on_event=self._emit,
+            )
+            return runner.run()
+
+        self._start(factory, token, label)
+
+    def start_verify(self, backup_path: str, *, generate: bool = False) -> None:
+        """Run backup verification. Offline — no Discord connection needed."""
+        from .verify import generate_checksums, verify_backup
+
+        label = f"{'Generating' if generate else 'Verifying'} checksums: {Path(backup_path).name}"
+
+        def offline_run() -> Any:
+            if generate:
+                return generate_checksums(Path(backup_path))
+            return verify_backup(Path(backup_path))
+
+        self._start_offline(offline_run, label)
 
     def _start_offline(self, work_fn: Callable[[], Any], label: str) -> None:
         """Start a job that needs no Discord connection (e.g. compare mode A)."""

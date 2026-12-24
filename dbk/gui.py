@@ -130,18 +130,25 @@ class App(tk.Tk):
         self.tab_backups = ttk.Frame(self.notebook, padding=PAD)
         self.tab_settings = ttk.Frame(self.notebook, padding=PAD)
         self.tab_compare = ttk.Frame(self.notebook, padding=PAD)
+        self.tab_wipe = ttk.Frame(self.notebook, padding=PAD)
+        self.tab_verify = ttk.Frame(self.notebook, padding=PAD)
         self.notebook.add(self.tab_backup, text="  1. Back up  ")
         self.notebook.add(self.tab_restore, text="  2. Restore  ")
         self.notebook.add(self.tab_backups, text="  Saved backups  ")
         self.notebook.add(self.tab_compare, text="  Compare  ")
+        self.notebook.add(self.tab_wipe, text="  Wipe  ")
+        self.notebook.add(self.tab_verify, text="  Verify  ")
         self.notebook.add(self.tab_settings, text="  Settings  ")
-        for frame in (self.tab_backup, self.tab_restore, self.tab_backups, self.tab_compare, self.tab_settings):
+        for frame in (self.tab_backup, self.tab_restore, self.tab_backups, self.tab_compare,
+                      self.tab_wipe, self.tab_verify, self.tab_settings):
             frame.columnconfigure(0, weight=1)
 
         self._build_backup_tab()
         self._build_restore_tab()
         self._build_backups_tab()
         self._build_compare_tab()
+        self._build_wipe_tab()
+        self._build_verify_tab()
         self._build_settings_tab()
         self._build_log()
         self._build_statusbar()
@@ -343,6 +350,26 @@ class App(tk.Tk):
         ttk.Checkbutton(options, text="Verbose logging (troubleshooting)", variable=self.var_verbose).grid(
             row=3, column=0, columnspan=2, sticky="w", pady=(6, 0)
         )
+
+        # Encryption options
+        encryption = ttk.LabelFrame(body, text="Encryption (optional)", style="Card.TLabelframe")
+        encryption.grid(row=4, column=0, sticky="ew", pady=(0, PAD))
+        encryption.columnconfigure(1, weight=1)
+        ttk.Checkbutton(
+            encryption, text="Encrypt backup with AES-256 after download", variable=self.var_encrypt_backup
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=2)
+        ttk.Label(encryption, text="Passphrase").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(4, 0))
+        ttk.Entry(encryption, textvariable=self.var_encrypt_passphrase, show="•", width=30).grid(
+            row=1, column=1, sticky="w", pady=(4, 0)
+        )
+        ttk.Label(
+            encryption,
+            text="Minimum 8 characters. You will need this passphrase to read the backup later. "
+                 "Use encrypt.py to decrypt. Leave blank to skip encryption.",
+            style="Hint.TLabel",
+            wraplength=700,
+            justify="left",
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         actions = ttk.Frame(footer)
         actions.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
@@ -601,6 +628,159 @@ class App(tk.Tk):
         self.compare_status = ttk.Label(progress, text="Nothing running.", style="Detail.TLabel")
         self.compare_status.grid(row=1, column=0, sticky="w", pady=(4, 0))
 
+    # -- wipe tab -------------------------------------------------------- #
+    def _build_wipe_tab(self) -> None:
+        tab = self.tab_wipe
+        body = self._scrolled_tab(tab)
+        footer = ttk.Frame(tab)
+        footer.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(PAD, 0))
+        footer.columnconfigure(0, weight=1)
+
+        # Danger warning banner
+        warning = ttk.LabelFrame(body, text="Danger zone", style="Card.TLabelframe")
+        warning.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
+        warning.columnconfigure(0, weight=1)
+        ttk.Label(
+            warning,
+            text=(
+                "Wiping permanently deletes data from a Discord server. This cannot be undone.\n"
+                "Always run a dry-run first to see the plan. See DISCLAIMER.md."
+            ),
+            style="Hint.TLabel",
+            wraplength=800,
+            justify="left",
+            foreground="#b91c1c",
+        ).grid(row=0, column=0, sticky="w", padx=(4, 4), pady=(4, 4))
+
+        # Target server
+        target = ttk.LabelFrame(body, text="Server to wipe", style="Card.TLabelframe")
+        target.grid(row=1, column=0, sticky="ew", pady=(0, PAD))
+        target.columnconfigure(1, weight=1)
+        ttk.Label(target, text="Server ID").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        ttk.Entry(target, textvariable=self.var_wipe_guild, width=26).grid(row=0, column=1, sticky="w")
+        ttk.Label(
+            target,
+            text="The bot must be a member with Administrator. You must own this server.",
+            style="Hint.TLabel",
+            wraplength=700,
+            justify="left",
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+        # Wipe mode
+        mode = ttk.LabelFrame(body, text="What to delete", style="Card.TLabelframe")
+        mode.grid(row=2, column=0, sticky="ew", pady=(0, PAD))
+        mode.columnconfigure(0, weight=1)
+
+        modes = [
+            ("content", "Content only", "Delete all messages. Keep channels, roles, emojis, members."),
+            ("channels", "Content + channels", "Delete messages and channels/categories. Keep roles and emojis."),
+            ("full", "Everything", "Delete messages, channels, roles, emojis, stickers, webhooks. Keeps server shell and members."),
+            ("custom", "Custom", "Pick exactly what to delete using the checkboxes below."),
+        ]
+        for i, (key, title, desc) in enumerate(modes):
+            row_frame = ttk.Frame(mode)
+            row_frame.grid(row=i, column=0, sticky="ew", pady=2)
+            row_frame.columnconfigure(1, weight=1)
+            ttk.Radiobutton(row_frame, text=f"  {title}", value=key, variable=self.var_wipe_mode).grid(row=0, column=0, sticky="w")
+            ttk.Label(row_frame, text=desc, style="Hint.TLabel", wraplength=650, justify="left").grid(row=0, column=1, sticky="w", padx=(8, 0))
+
+        # Custom delete targets
+        custom = ttk.LabelFrame(body, text="Custom mode — pick what to delete", style="Card.TLabelframe")
+        custom.grid(row=3, column=0, sticky="ew", pady=(0, PAD))
+        custom.columnconfigure(0, weight=1)
+        targets = [
+            ("messages", "Messages", self.var_wipe_del_messages),
+            ("channels", "Channels", self.var_wipe_del_channels),
+            ("categories", "Categories", self.var_wipe_del_categories),
+            ("roles", "Roles", self.var_wipe_del_roles),
+            ("emojis", "Emojis", self.var_wipe_del_emojis),
+            ("stickers", "Stickers", self.var_wipe_del_stickers),
+            ("webhooks", "Webhooks", self.var_wipe_del_webhooks),
+        ]
+        for i, (key, label, var) in enumerate(targets):
+            ttk.Checkbutton(custom, text=label, variable=var).grid(
+                row=i // 4, column=i % 4, sticky="w", padx=(0, 20), pady=2
+            )
+
+        # Options
+        options = ttk.LabelFrame(body, text="Options", style="Card.TLabelframe")
+        options.grid(row=4, column=0, sticky="ew", pady=(0, PAD))
+        options.columnconfigure(0, weight=1)
+        ttk.Checkbutton(
+            options, text="Dry run — show the plan without deleting anything", variable=self.var_wipe_dry_run
+        ).grid(row=0, column=0, sticky="w", pady=2)
+        delay_frame = ttk.Frame(options)
+        delay_frame.grid(row=1, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(delay_frame, text="Delay between deletions (s)").grid(row=0, column=0, sticky="w", padx=(0, 6))
+        ttk.Spinbox(delay_frame, from_=0.0, to=5.0, increment=0.1, width=6, textvariable=self.var_wipe_delay).grid(row=0, column=1, sticky="w")
+
+        # Actions
+        actions = ttk.Frame(footer)
+        actions.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
+        self.btn_wipe = ttk.Button(actions, text="Start wipe", style="Accent.TButton", command=self._start_wipe)
+        self.btn_wipe.grid(row=0, column=0)
+        self.btn_wipe_cancel = ttk.Button(actions, text="Cancel", command=self._cancel)
+        self.btn_wipe_cancel.grid(row=0, column=1, padx=6)
+
+        progress = ttk.Frame(footer)
+        progress.grid(row=1, column=0, sticky="ew")
+        progress.columnconfigure(0, weight=1)
+        self.wipe_progress = ttk.Progressbar(progress, mode="indeterminate", maximum=100)
+        self.wipe_progress.grid(row=0, column=0, sticky="ew")
+        self.wipe_status = ttk.Label(progress, text="Nothing running.", style="Detail.TLabel")
+        self.wipe_status.grid(row=1, column=0, sticky="w", pady=(4, 0))
+
+    # -- verify tab ------------------------------------------------------ #
+    def _build_verify_tab(self) -> None:
+        tab = self.tab_verify
+        body = self._scrolled_tab(tab)
+        footer = ttk.Frame(tab)
+        footer.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(PAD, 0))
+        footer.columnconfigure(0, weight=1)
+
+        # Info banner
+        info = ttk.LabelFrame(body, text="Backup integrity", style="Card.TLabelframe")
+        info.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
+        info.columnconfigure(0, weight=1)
+        ttk.Label(
+            info,
+            text=(
+                "SHA-256 checksums detect corrupted or tampered backup files.\n"
+                "Generate a checksums manifest after a backup, then verify anytime."
+            ),
+            style="Hint.TLabel",
+            wraplength=800,
+            justify="left",
+        ).grid(row=0, column=0, sticky="w", padx=(4, 4), pady=(4, 4))
+
+        # Backup selection
+        source = ttk.LabelFrame(body, text="Backup to verify", style="Card.TLabelframe")
+        source.grid(row=1, column=0, sticky="ew", pady=(0, PAD))
+        source.columnconfigure(0, weight=1)
+        ttk.Entry(source, textvariable=self.var_verify_backup, width=60).grid(row=0, column=0, sticky="ew")
+        ttk.Button(source, text="Browse…", command=self._browse_verify_backup).grid(row=0, column=1, padx=(6, 0))
+        ttk.Label(
+            source,
+            text="Pick the dated backup folder (the one containing manifest.json).",
+            style="Hint.TLabel",
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+        # Actions
+        actions = ttk.Frame(footer)
+        actions.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
+        self.btn_verify = ttk.Button(actions, text="Verify backup", style="Accent.TButton", command=self._start_verify)
+        self.btn_verify.grid(row=0, column=0)
+        self.btn_verify_gen = ttk.Button(actions, text="Generate checksums", command=self._start_verify_generate)
+        self.btn_verify_gen.grid(row=0, column=1, padx=6)
+
+        progress = ttk.Frame(footer)
+        progress.grid(row=1, column=0, sticky="ew")
+        progress.columnconfigure(0, weight=1)
+        self.verify_progress = ttk.Progressbar(progress, mode="indeterminate", maximum=100)
+        self.verify_progress.grid(row=0, column=0, sticky="ew")
+        self.verify_status = ttk.Label(progress, text="Nothing running.", style="Detail.TLabel")
+        self.verify_status.grid(row=1, column=0, sticky="w", pady=(4, 0))
+
     # -- settings tab ---------------------------------------------------- #
     def _build_settings_tab(self) -> None:
         tab = self.tab_settings
@@ -735,6 +915,8 @@ class App(tk.Tk):
         self.var_max_messages = tk.StringVar(self, value=str(options.get("max_messages", 0)))
         self.var_concurrency = tk.StringVar(self, value=str(options.get("concurrency", 5)))
         self.var_consent = tk.BooleanVar(self, value=bool(prefs.consent_acknowledged))
+        self.var_encrypt_backup = tk.BooleanVar(self, value=bool(options.get("encrypt_backup", False)))
+        self.var_encrypt_passphrase = tk.StringVar(self, value="")
 
         self.var_selected_backup = tk.StringVar(self, value="")
         self.var_mode = tk.StringVar(self, value=str(options.get("mode", "structure-only")))
@@ -757,6 +939,22 @@ class App(tk.Tk):
         self.var_compare_live_b = tk.StringVar(self, value="")
         self.var_compare_messages = tk.BooleanVar(self, value=bool(options.get("compare_messages", True)))
         self.var_compare_sample_limit = tk.StringVar(self, value=str(options.get("compare_sample_limit", 5)))
+
+        # Wipe tab
+        self.var_wipe_guild = tk.StringVar(self, value=str(options.get("wipe_guild", "")))
+        self.var_wipe_mode = tk.StringVar(self, value=str(options.get("wipe_mode", "content")))
+        self.var_wipe_dry_run = tk.BooleanVar(self, value=True)
+        self.var_wipe_delay = tk.StringVar(self, value=str(options.get("wipe_delay", 0.5)))
+        self.var_wipe_del_messages = tk.BooleanVar(self, value=True)
+        self.var_wipe_del_channels = tk.BooleanVar(self, value=False)
+        self.var_wipe_del_categories = tk.BooleanVar(self, value=False)
+        self.var_wipe_del_roles = tk.BooleanVar(self, value=False)
+        self.var_wipe_del_emojis = tk.BooleanVar(self, value=False)
+        self.var_wipe_del_stickers = tk.BooleanVar(self, value=False)
+        self.var_wipe_del_webhooks = tk.BooleanVar(self, value=False)
+
+        # Verify tab
+        self.var_verify_backup = tk.StringVar(self, value="")
 
     def _bind_prefs(self) -> None:
         """Refresh the widgets that show where things live."""
@@ -782,6 +980,10 @@ class App(tk.Tk):
             "compare_mode": self.var_compare_mode.get(),
             "compare_messages": bool(self.var_compare_messages.get()),
             "compare_sample_limit": self._int(self.var_compare_sample_limit, 5),
+            "wipe_guild": self.var_wipe_guild.get().strip(),
+            "wipe_mode": self.var_wipe_mode.get(),
+            "wipe_delay": self._float(self.var_wipe_delay, 0.5),
+            "encrypt_backup": bool(self.var_encrypt_backup.get()),
         }
 
     @staticmethod
@@ -810,6 +1012,8 @@ class App(tk.Tk):
                 elif isinstance(item, dict):
                     if item.get("kind") == "confirm":
                         self._resolve_confirm(item["payload"])
+                    elif item.get("kind") == "wipe_confirm":
+                        self._resolve_wipe_confirm(item["payload"])
                     else:
                         self._handle_event(item)
         except queue.Empty:
@@ -902,6 +1106,26 @@ class App(tk.Tk):
                 self._progress(done / total * 100.0, f"{event.get('name')} ({done}/{total})")
         elif kind == "stats":
             self._refresh_backups()
+        elif kind == "wipe_start":
+            self._status("Wiping…", "running")
+            self.wipe_status.configure(text=f"wiping {event.get('guild', '?')} (mode: {event.get('mode', '?')})")
+        elif kind == "wipe_plan":
+            plan_text = event.get("plan", "")
+            for line in plan_text.splitlines():
+                self._append_log(line, logging.INFO)
+        elif kind == "wipe_phase":
+            index, total = event.get("index"), event.get("total")
+            label = event.get("label") or event.get("phase") or ""
+            if isinstance(index, int) and isinstance(total, int) and total:
+                self.wipe_progress.stop()
+                self.wipe_progress.configure(mode="determinate")
+                self.wipe_progress.configure(value=index / total * 100.0)
+                self.wipe_status.configure(text=f"{event.get('phase', '?')}: {label} ({index}/{total})")
+        elif kind == "wipe_done":
+            result = event.get("result")
+            if result is not None:
+                for line in result.summary().splitlines():
+                    self._append_log(line, logging.INFO)
         elif kind == "job_started":
             self._status("Running", "running")
             self._progress(0, event.get("label") or "starting…")
@@ -925,7 +1149,18 @@ class App(tk.Tk):
                 self._show_probe_result(result)
             elif result is not None and type(result).__name__ == "CompareReport":
                 self._show_compare_result(result)
+            elif result is not None and type(result).__name__ == "WipeResult":
+                self._show_wipe_result(result)
+            elif isinstance(result, dict) and "checked" in result:
+                self._show_verify_result(result)
+            elif isinstance(result, dict) and "file_count" in result:
+                self._show_verify_generate_result(result)
             self._refresh_backups()
+
+            # Post-backup encryption: if the backup tab requested it, encrypt the newest backup
+            if (self.var_encrypt_backup.get() and self.var_encrypt_passphrase.get()
+                    and self.notebook.index("current") == 0):
+                self._encrypt_newest_backup()
         elif kind == "job_cancelled":
             self._progress(0, "Cancelled" + suffix)
             self._status("Cancelled", "warn")
@@ -943,6 +1178,40 @@ class App(tk.Tk):
             message = event.get("message") or event.get("error") or "unknown error"
             self._append_log(message, logging.ERROR)
             messagebox.showerror("Something went wrong", message, parent=self)
+
+    def _encrypt_newest_backup(self) -> None:
+        """Encrypt the most recent backup folder after a backup completes."""
+        passphrase = self.var_encrypt_passphrase.get()
+        if len(passphrase) < 8:
+            self._append_log("encryption skipped: passphrase too short (min 8 chars)", logging.WARNING)
+            return
+        if not self._backups:
+            self._append_log("encryption skipped: no backups found", logging.WARNING)
+            return
+
+        newest = self._backups[0]  # list_backups returns newest first
+        backup_path = newest["path"]
+        self._append_log(f"encrypting backup: {backup_path.name}", logging.INFO)
+        self._status("Encrypting…", "running")
+
+        try:
+            from .crypto import encrypt_folder, format_result
+            result = encrypt_folder(Path(backup_path), passphrase)
+            text = format_result(result, "encryption")
+            for line in text.splitlines():
+                self._append_log(line, logging.INFO)
+            if result["ok"]:
+                self._status("Backup encrypted", "ok")
+                messagebox.showinfo("Backup encrypted", text, parent=self)
+            else:
+                self._status("Encryption failed", "error")
+                messagebox.showerror("Encryption failed", text, parent=self)
+        except Exception as exc:
+            self._append_log(f"encryption failed: {exc}", logging.ERROR)
+            self._status("Encryption failed", "error")
+            messagebox.showerror("Encryption failed", str(exc), parent=self)
+        finally:
+            self.var_encrypt_passphrase.set("")  # clear passphrase from memory
 
     def _show_probe_result(self, result: Dict[str, Any]) -> None:
         guilds = result.get("guilds") or []
@@ -1014,14 +1283,105 @@ class App(tk.Tk):
                 except OSError:
                     pass
 
+    def _show_wipe_result(self, result: Any) -> None:
+        """Display a WipeResult summary."""
+        self.wipe_progress.stop()
+        self.wipe_progress.configure(mode="determinate")
+        self.wipe_progress.configure(value=100)
+
+        summary = result.summary()
+        for line in summary.splitlines():
+            self._append_log(line, logging.INFO)
+
+        dry = getattr(result, "dry_run", False)
+        total = getattr(result, "total_deleted", 0)
+        errors = len(getattr(result, "errors", []))
+        if dry:
+            self.wipe_status.configure(text=f"Dry run complete — {total} items would be deleted")
+            self._status("Dry run complete", "ok")
+            messagebox.showinfo("Dry run complete", summary, parent=self)
+        elif errors:
+            self.wipe_status.configure(text=f"Done with {errors} error(s) — {total} deleted")
+            self._status("Completed with errors", "warn")
+            messagebox.showwarning("Wipe completed with errors", summary, parent=self)
+        else:
+            self.wipe_status.configure(text=f"Done — {total} items deleted")
+            self._status("Wipe complete", "ok")
+            messagebox.showinfo("Wipe complete", summary, parent=self)
+
+    def _show_verify_result(self, result: Dict[str, Any]) -> None:
+        """Display a verify_backup result."""
+        from .verify import format_verify_result
+        self.verify_progress.stop()
+        self.verify_progress.configure(mode="determinate")
+
+        text = format_verify_result(result, "Backup")
+        for line in text.splitlines():
+            self._append_log(line, logging.INFO)
+
+        if result.get("error"):
+            self.verify_progress.configure(value=0)
+            self.verify_status.configure(text=f"ERROR: {result['error']}")
+            self._status("Verification failed", "error")
+            messagebox.showerror("Verification error", result["error"], parent=self)
+        elif result.get("ok"):
+            self.verify_progress.configure(value=100)
+            self.verify_status.configure(text=f"PASS — {result.get('checked', 0)} files verified")
+            self._status("Verification passed", "ok")
+            messagebox.showinfo("Verification passed", text, parent=self)
+        else:
+            self.verify_progress.configure(value=100)
+            missing = len(result.get("missing", []))
+            corrupted = len(result.get("corrupted", []))
+            self.verify_status.configure(text=f"FAIL — {missing} missing, {corrupted} corrupted")
+            self._status("Verification failed", "error")
+            messagebox.showwarning("Verification failed", text, parent=self)
+
+    def _show_verify_generate_result(self, result: Dict[str, Any]) -> None:
+        """Display a generate_checksums result."""
+        self.verify_progress.stop()
+        self.verify_progress.configure(mode="determinate")
+        self.verify_progress.configure(value=100)
+
+        count = result.get("file_count", 0)
+        size = result.get("total_bytes", 0)
+        text = f"Checksums generated:\n  Files: {count}\n  Size: {size:,} bytes"
+        for line in text.splitlines():
+            self._append_log(line, logging.INFO)
+        self.verify_status.configure(text=f"Checksums generated — {count} files")
+        self._status("Checksums generated", "ok")
+        messagebox.showinfo("Checksums generated", text, parent=self)
+
     # ------------------------------------------------------------------ #
     # progress helpers
     # ------------------------------------------------------------------ #
     def _active_progress(self) -> ttk.Progressbar:
-        return self.progress if self.notebook.index("current") == 0 else self.restore_progress
+        idx = self.notebook.index("current")
+        if idx == 0:
+            return self.progress
+        if idx == 1:
+            return self.restore_progress
+        if idx == 3:
+            return self.compare_progress
+        if idx == 4:
+            return self.wipe_progress
+        if idx == 5:
+            return self.verify_progress
+        return self.progress
 
     def _active_label(self) -> ttk.Label:
-        return self.progress_label if self.notebook.index("current") == 0 else self.restore_status
+        idx = self.notebook.index("current")
+        if idx == 0:
+            return self.progress_label
+        if idx == 1:
+            return self.restore_status
+        if idx == 3:
+            return self.compare_status
+        if idx == 4:
+            return self.wipe_status
+        if idx == 5:
+            return self.verify_status
+        return self.progress_label
 
     def _progress(self, percent: Optional[float], text: Optional[str] = None) -> None:
         bar, label = self._active_progress(), self._active_label()
@@ -1135,14 +1495,16 @@ class App(tk.Tk):
 
     def _set_running(self, running: bool) -> None:
         state = "disabled" if running else "normal"
-        for button in (self.btn_backup, self.btn_restore, self.btn_probe, self.btn_preview, self.btn_compare):
+        for button in (self.btn_backup, self.btn_restore, self.btn_probe, self.btn_preview,
+                        self.btn_compare, self.btn_wipe, self.btn_verify, self.btn_verify_gen):
             try:
                 button.configure(state=state)
             except tk.TclError:  # pragma: no cover - widget already destroyed
                 pass
         self.btn_cancel.configure(state="normal" if running else "disabled")
         if not running:
-            for bar in (self.progress, self.restore_progress, self.compare_progress):
+            for bar in (self.progress, self.restore_progress, self.compare_progress,
+                        self.wipe_progress, self.verify_progress):
                 try:
                     if str(bar["mode"]) == "indeterminate":
                         bar.stop()
@@ -1223,6 +1585,60 @@ class App(tk.Tk):
 
         ttk.Button(buttons, text="Cancel", command=dialog.destroy).grid(row=0, column=0, padx=(0, 6))
         ttk.Button(buttons, text="Restore now", style="Accent.TButton", command=submit).grid(row=0, column=1)
+        dialog.bind("<Return>", lambda _event: submit())
+        dialog.bind("<Escape>", lambda _event: dialog.destroy())
+
+        self.wait_window(dialog)
+        return state["ok"]
+
+    def _resolve_wipe_confirm(self, payload: Dict[str, Any]) -> None:
+        try:
+            payload["result"] = self._wipe_confirm_dialog(payload.get("guild_name") or "")
+        except Exception:  # pragma: no cover
+            payload["result"] = False
+        finally:
+            payload["event"].set()
+
+    def _wipe_confirm_dialog(self, guild_name: str) -> bool:
+        """Confirmation dialog for wipe — type the server name to confirm."""
+        pal = theme.get(self.theme_key)
+        dialog = tk.Toplevel(self)
+        dialog.title("Confirm wipe")
+        dialog.configure(bg=pal["window"])
+        dialog.transient(self)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+
+        frame = ttk.Frame(dialog, padding=16)
+        frame.grid(row=0, column=0, sticky="nsew")
+
+        ttk.Label(frame, text="WARNING: This will permanently delete data.", font=("Segoe UI", 10, "bold"), foreground=pal["error"]).grid(
+            row=0, column=0, sticky="w"
+        )
+        ttk.Label(frame, text="Wipe this server? Check the name carefully.", font=("Segoe UI", 10, "bold")).grid(
+            row=1, column=0, sticky="w", pady=(4, 0)
+        )
+        ttk.Label(frame, text=guild_name, font=("Segoe UI", 12, "bold"), foreground=pal["accent"]).grid(
+            row=2, column=0, sticky="w", pady=(4, 12)
+        )
+        ttk.Label(frame, text="Type the server name to confirm:").grid(row=3, column=0, sticky="w")
+        entry = ttk.Entry(frame, width=44)
+        entry.grid(row=4, column=0, sticky="ew", pady=(4, 8))
+        entry.focus_set()
+
+        state: Dict[str, bool] = {"ok": False}
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=5, column=0, sticky="e", pady=(8, 0))
+
+        def submit() -> None:
+            if entry.get().strip().casefold() != guild_name.strip().casefold():
+                messagebox.showwarning("Name does not match", "Type the server name exactly as shown.", parent=dialog)
+                return
+            state["ok"] = True
+            dialog.destroy()
+
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).grid(row=0, column=0, padx=(0, 6))
+        ttk.Button(buttons, text="Wipe now", style="Accent.TButton", command=submit).grid(row=0, column=1)
         dialog.bind("<Return>", lambda _event: submit())
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
 
@@ -1460,6 +1876,169 @@ class App(tk.Tk):
             webbrowser.open(Path(reports[0]).as_uri())
         except OSError as exc:
             messagebox.showerror("Cannot open the report", str(exc), parent=self)
+
+    # ------------------------------------------------------------------ #
+    # wipe
+    # ------------------------------------------------------------------ #
+    def _start_wipe(self) -> None:
+        if self.job.running():
+            return
+        try:
+            token = self._require_token()
+            guild_id = self._require_guild_id(self.var_wipe_guild.get(), "wipe target")
+        except ConfigError as exc:
+            messagebox.showerror("Cannot start the wipe", str(exc), parent=self)
+            return
+
+        mode = self.var_wipe_mode.get()
+        dry_run = bool(self.var_wipe_dry_run.get())
+
+        # Build custom deletes set
+        custom_deletes = None
+        if mode == "custom":
+            custom_deletes = set()
+            if self.var_wipe_del_messages.get():
+                custom_deletes.add("messages")
+            if self.var_wipe_del_channels.get():
+                custom_deletes.add("channels")
+            if self.var_wipe_del_categories.get():
+                custom_deletes.add("categories")
+            if self.var_wipe_del_roles.get():
+                custom_deletes.add("roles")
+            if self.var_wipe_del_emojis.get():
+                custom_deletes.add("emojis")
+            if self.var_wipe_del_stickers.get():
+                custom_deletes.add("stickers")
+            if self.var_wipe_del_webhooks.get():
+                custom_deletes.add("webhooks")
+            if not custom_deletes:
+                messagebox.showerror(
+                    "Nothing selected",
+                    "Custom mode requires at least one delete target.",
+                    parent=self,
+                )
+                return
+
+        # Consent gate for destructive operations
+        if not dry_run and not self.var_consent.get():
+            messagebox.showwarning(
+                "Consent required",
+                "Wiping a server is destructive and requires consent.\n\n"
+                "Tick the consent checkbox on the Back up tab first.",
+                parent=self,
+            )
+            return
+
+        args = jobs.build_wipe_args(
+            guild_id=guild_id,
+            mode=mode,
+            custom_deletes=custom_deletes,
+            dry_run=dry_run,
+            page_delay=self._float(self.var_wipe_delay, 0.5),
+        )
+
+        self._save_prefs(silent=True)
+        self.notebook.select(self.tab_wipe)
+        action = "dry-run wipe" if dry_run else "wipe"
+        self._append_log(f"starting {action} of guild {guild_id} (mode: {mode})", logging.INFO)
+        self._status("Starting…", "running")
+        self.wipe_progress.start(10)
+        self.wipe_status.configure(text=f"starting {action}…")
+        try:
+            self.job.start_wipe(args, token, confirm=self._wipe_confirm_bridge)
+            self._set_running(True)
+        except jobs.JobError as exc:
+            messagebox.showerror("Cannot start the wipe", str(exc), parent=self)
+            self._set_running(False)
+
+    def _wipe_confirm_bridge(self, guild_name: str) -> bool:
+        """Confirmation dialog for wipe — type the server name."""
+        payload = {
+            "guild_name": guild_name,
+            "event": threading.Event(),
+            "result": False,
+        }
+        self.queue.put({"kind": "wipe_confirm", "payload": payload})
+        if not payload["event"].wait(timeout=900):
+            return False
+        return bool(payload["result"])
+
+    # ------------------------------------------------------------------ #
+    # verify
+    # ------------------------------------------------------------------ #
+    def _start_verify(self) -> None:
+        if self.job.running():
+            return
+        backup_path = self.var_verify_backup.get().strip()
+        if not backup_path:
+            messagebox.showerror("No backup selected", "Pick a backup folder first.", parent=self)
+            return
+        if not (Path(backup_path) / "manifest.json").is_file():
+            messagebox.showerror(
+                "Not a backup folder",
+                "That folder has no manifest.json — pick the dated folder created by a backup.",
+                parent=self,
+            )
+            return
+
+        self.notebook.select(self.tab_verify)
+        self._append_log(f"verifying backup: {backup_path}", logging.INFO)
+        self._status("Verifying…", "running")
+        self.verify_progress.start(10)
+        self.verify_status.configure(text="verifying checksums…")
+        try:
+            self.job.start_verify(backup_path, generate=False)
+            self._set_running(True)
+        except jobs.JobError as exc:
+            messagebox.showerror("Cannot start verification", str(exc), parent=self)
+            self._set_running(False)
+
+    def _start_verify_generate(self) -> None:
+        if self.job.running():
+            return
+        backup_path = self.var_verify_backup.get().strip()
+        if not backup_path:
+            messagebox.showerror("No backup selected", "Pick a backup folder first.", parent=self)
+            return
+        if not (Path(backup_path) / "manifest.json").is_file():
+            messagebox.showerror(
+                "Not a backup folder",
+                "That folder has no manifest.json — pick the dated folder created by a backup.",
+                parent=self,
+            )
+            return
+
+        self.notebook.select(self.tab_verify)
+        self._append_log(f"generating checksums for: {backup_path}", logging.INFO)
+        self._status("Generating…", "running")
+        self.verify_progress.start(10)
+        self.verify_status.configure(text="generating checksums…")
+        try:
+            self.job.start_verify(backup_path, generate=True)
+            self._set_running(True)
+        except jobs.JobError as exc:
+            messagebox.showerror("Cannot generate checksums", str(exc), parent=self)
+            self._set_running(False)
+
+    def _browse_verify_backup(self) -> None:
+        """Pick a backup folder for the verify tab."""
+        initial = self.var_verify_backup.get().strip() or self.var_backups.get().strip() or str(Path.home())
+        chosen = filedialog.askdirectory(parent=self, title="Choose a backup folder", initialdir=initial)
+        if not chosen:
+            return
+        path = Path(chosen)
+        if (path / "manifest.json").is_file():
+            self.var_verify_backup.set(str(path))
+        else:
+            candidates = [c for c in path.iterdir() if (c / "manifest.json").is_file()] if path.is_dir() else []
+            if candidates:
+                self.var_verify_backup.set(str(sorted(candidates, key=lambda p: p.name)[-1]))
+            else:
+                messagebox.showerror(
+                    "Not a backup folder",
+                    "That folder has no manifest.json — pick the dated folder created by a backup.",
+                    parent=self,
+                )
 
     def _cancel(self) -> None:
         if not self.job.running():
